@@ -938,14 +938,6 @@ BarWidget {
           font.pixelSize: Style.font.caption
           font.bold: true
         }
-        Text {
-          textFormat: Text.PlainText
-          text: strings.t("panel.clock_position")
-          color: Commons.Color.popups.text
-          font.family: root.bar ? root.bar.fontFamily : Style.font.family
-          font.pixelSize: Style.font.caption
-          font.bold: true
-        }
         RowLayout {
           width: parent.width
           spacing: Style.space(6)
