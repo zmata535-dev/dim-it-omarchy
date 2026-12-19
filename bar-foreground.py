@@ -106,8 +106,16 @@ def replace_keys(values: dict[str, str | None]) -> None:
         except FileNotFoundError:
             pass
         return
+    content = "".join(lines)
+    try:
+        if CONFIG.read_text() == content:
+            return
+    except FileNotFoundError:
+        pass
     # Replace atomically so Color.qml's watcher sees one complete TOML file,
-    # never an empty or half-written foreground during a blink transition.
+    # never an empty or half-written foreground during a transition. Avoid a
+    # redundant replace because it retriggers Omarchy's shared color/style
+    # FileView even when the restored theme values are already present.
     try:
         mode = CONFIG.stat().st_mode & 0o777
     except FileNotFoundError:
@@ -115,7 +123,7 @@ def replace_keys(values: dict[str, str | None]) -> None:
     fd, temporary = tempfile.mkstemp(dir=CONFIG.parent, prefix=".dim-it-colors.")
     try:
         with os.fdopen(fd, "w") as stream:
-            stream.write("".join(lines))
+            stream.write(content)
         os.chmod(temporary, mode)
         os.replace(temporary, CONFIG)
     finally:
@@ -179,24 +187,32 @@ def read_bar_background() -> tuple[bool, object]:
 
 
 def write_bar_background(value: object | None, present: bool = True) -> None:
-    parsed = json.loads(SHELL_JSON.read_text())
+    source = SHELL_JSON.read_text()
+    parsed = json.loads(source)
     if not isinstance(parsed, dict):
         raise ValueError("shell.json must contain an object")
     bar = parsed.get("bar")
     if not isinstance(bar, dict):
+        if not present:
+            return
         bar = {}
         parsed["bar"] = bar
     if present:
+        if "background" in bar and bar["background"] == value:
+            return
         bar["background"] = value
     else:
+        if "background" not in bar:
+            return
         bar.pop("background", None)
+
+    content = json.dumps(parsed, indent=2) + "\n"
 
     mode = SHELL_JSON.stat().st_mode & 0o777
     fd, temporary = tempfile.mkstemp(dir=SHELL_JSON.parent, prefix=".dim-it-shell.")
     try:
         with os.fdopen(fd, "w") as stream:
-            json.dump(parsed, stream, indent=2)
-            stream.write("\n")
+            stream.write(content)
         os.chmod(temporary, mode)
         os.replace(temporary, SHELL_JSON)
     finally:

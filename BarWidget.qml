@@ -14,7 +14,18 @@ BarWidget {
 
   readonly property string configPath: Quickshell.env("HOME") + "/.config/omarchy/dim-it.json"
   readonly property string shellConfigPath: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
+  readonly property string workspaceClockConfigPath: Quickshell.env("HOME") + "/.config/zm-desktop-clock/config.json"
+  readonly property string themeColorsPath: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/colors.toml"
   readonly property string stayAwakePath: Quickshell.env("HOME") + "/.local/state/omarchy/indicators/stay-awake"
+  property var workspaceClockThemeColors: ({
+    accent: "#677cb0", muted: "#575a60", background: "#00000b",
+    darkBackground: "#000008", foreground: "#a9abaa",
+    lightForeground: "#b6b8b7", brightForeground: "#bfc0bf"
+  })
+  property string workspaceClockColorMode: "default"
+  property var workspaceClockSettings: ({})
+  property bool workspaceClockConfigLoaded: false
+  property string workspaceClockColorError: ""
   property int displayDimSeconds: 60
   property int barDimSeconds: 60
   property int monitorOffSeconds: 0
@@ -56,6 +67,60 @@ BarWidget {
   readonly property color themeForeground: root.bar ? root.bar.barForeground : Commons.Color.bar.text
   readonly property color themeActiveColor: root.bar ? root.bar.urgent : Commons.Color.urgent
   readonly property string foregroundScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/io.github.zmata535-dev.dim-it-omarchy/bar-foreground.py"
+  readonly property var workspaceClockColorPreview: {
+    var settings = root.workspaceClockSettings || ({})
+    var generated = settings.emptyWorkspaceClockColorMode === "generated"
+    var colors = settings.emptyWorkspaceClockColors || ({})
+    if (generated) {
+      var sharedAccent = colors.hourGlow || colors.minuteGlow || colors.dateGlow
+        || colors.dateOutline || workspaceClockThemeColors.accent
+      return [
+        { label: "H", text: colors.hourText || workspaceClockThemeColors.lightForeground, outline: sharedAccent },
+        { label: "M", text: colors.minuteText || workspaceClockThemeColors.accent, outline: sharedAccent },
+        { label: "D", text: colors.dateText || workspaceClockThemeColors.foreground, outline: sharedAccent }
+      ]
+    }
+    var mode = String(settings.colorMode || "theme")
+    var hour = mode === "dark" ? "#6c6d7e" : mode === "custom" ? settings.hourColor || workspaceClockThemeColors.lightForeground : workspaceClockThemeColors.lightForeground
+    var minute = mode === "dark" ? "#ffffff" : mode === "custom" ? settings.minuteColor || workspaceClockThemeColors.accent : workspaceClockThemeColors.accent
+    var date = mode === "custom" ? settings.dateColor || workspaceClockThemeColors.foreground
+      : mode === "theme" ? workspaceClockThemeColors.foreground : minute
+    var minuteGlow = mode === "theme" ? workspaceClockThemeColors.darkBackground : "#66000000"
+    return [
+      { label: "H", text: hour, glow: "#000000" },
+      { label: "M", text: minute, glow: minuteGlow },
+      { label: "D", text: date, outline: workspaceClockThemeColors.darkBackground, glow: "#000000" }
+    ]
+  }
+  readonly property var workspaceClockPositionPercent: {
+    var settings = root.workspaceClockSettings || ({})
+    var x = Number(settings.xRatio !== undefined ? settings.xRatio : 0.5)
+    var y = Number(settings.yRatio !== undefined ? settings.yRatio : 0.38)
+    if (isNaN(x)) x = 0.5
+    if (isNaN(y)) y = 0.38
+    return ({ x: Math.max(0, Math.min(100, Math.round(x * 100))),
+      y: Math.max(0, Math.min(100, Math.round(y * 100))) })
+  }
+  readonly property int workspaceClockMaxTextPixels: {
+    var screens = Quickshell.screens || []
+    var limit = 0
+    for (var i = 0; i < screens.length; i++) {
+      var screen = screens[i]
+      if (!screen || Number(screen.width) <= 0 || Number(screen.height) <= 0) continue
+      var dimension = Math.min(Number(screen.width), Number(screen.height))
+      limit = limit > 0 ? Math.min(limit, dimension) : dimension
+    }
+    return limit > 0 ? Math.floor(limit) : 1080
+  }
+  readonly property int workspaceClockSizePixels: {
+    var settings = root.workspaceClockSettings || ({})
+    var fontScale = Number(settings.fontScale !== undefined ? settings.fontScale : 1)
+    var sizeScale = Number(settings.fontSizeScale !== undefined ? settings.fontSizeScale : 1)
+    if (isNaN(fontScale) || fontScale <= 0) fontScale = 1
+    if (isNaN(sizeScale) || sizeScale <= 0) sizeScale = 1
+    return Math.max(32, Math.min(root.workspaceClockMaxTextPixels,
+      Math.round(152 * fontScale * sizeScale)))
+  }
 
   function open() { popupOpen = true }
   function close() { popupOpen = false }
@@ -90,6 +155,191 @@ BarWidget {
     omarchyIdleToggleError = ""
     idlePluginToggleProcess.command = ["omarchy-shell", "shell", "setPluginEnabled", "omarchy.idle", value ? "true" : "false"]
     idlePluginToggleProcess.running = true
+  }
+  function applyWorkspaceClockThemeColors(raw) {
+    var values = {}
+    var lines = String(raw || "").split("\n")
+    var keys = ["accent", "muted", "background", "dark_background", "foreground",
+      "light_foreground", "bright_foreground"]
+    for (var i = 0; i < lines.length; i++) {
+      var match = lines[i].match(/^\s*([a-z_]+)\s*=\s*["']?(#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)["']?\s*$/)
+      if (match && keys.indexOf(match[1]) >= 0) values[match[1]] = match[2]
+    }
+    if (Object.keys(values).length) {
+      workspaceClockThemeColors = {
+        accent: values.accent || workspaceClockThemeColors.accent,
+        muted: values.muted || workspaceClockThemeColors.muted,
+        background: values.background || workspaceClockThemeColors.background,
+        darkBackground: values.dark_background || workspaceClockThemeColors.darkBackground,
+        foreground: values.foreground || workspaceClockThemeColors.foreground,
+        lightForeground: values.light_foreground || workspaceClockThemeColors.lightForeground,
+        brightForeground: values.bright_foreground || workspaceClockThemeColors.brightForeground
+      }
+    }
+  }
+  function clockColorLuminance(colorValue) {
+    var color = Qt.color(colorValue)
+    function linear(channel) {
+      return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+  }
+  function uniqueClockColors(colors) {
+    var unique = []
+    for (var i = 0; i < colors.length; i++) {
+      var normalized = String(Qt.color(colors[i]))
+      if (unique.indexOf(normalized) < 0) unique.push(normalized)
+    }
+    return unique
+  }
+  function randomThemeClockColor(candidates, excluded, previous) {
+    var unique = root.uniqueClockColors(candidates)
+    var available = []
+    for (var i = 0; i < unique.length; i++) {
+      if (excluded.indexOf(unique[i]) >= 0 || unique[i] === previous) continue
+      available.push(unique[i])
+    }
+    if (available.length === 0) {
+      for (var j = 0; j < unique.length; j++)
+        if (excluded.indexOf(unique[j]) < 0) available.push(unique[j])
+    }
+    if (available.length === 0) available = unique
+    return available[Math.floor(Math.random() * available.length)]
+  }
+  function randomContrastingClockColor(candidates, background, excluded, previous) {
+    var unique = root.uniqueClockColors(candidates)
+    var scores = []
+    var maxScore = 0
+    for (var i = 0; i < unique.length; i++) {
+      var luminance = root.clockColorLuminance(unique[i])
+      var backgroundLuminance = root.clockColorLuminance(background)
+      var score = (Math.max(luminance, backgroundLuminance) + 0.05)
+        / (Math.min(luminance, backgroundLuminance) + 0.05)
+      scores.push(score)
+      if (score > maxScore) maxScore = score
+    }
+
+    var eligible = []
+    for (var j = 0; j < unique.length; j++) {
+      if (scores[j] >= 4.5) eligible.push(unique[j])
+    }
+    if (eligible.length === 0) {
+      for (var k = 0; k < unique.length; k++)
+        if (scores[k] >= maxScore - 0.25) eligible.push(unique[k])
+    }
+    var available = []
+    for (var n = 0; n < eligible.length; n++) {
+      if (excluded.indexOf(eligible[n]) >= 0 || eligible[n] === previous) continue
+      available.push(eligible[n])
+    }
+    if (available.length === 0) {
+      for (var m = 0; m < eligible.length; m++)
+        if (excluded.indexOf(eligible[m]) < 0) available.push(eligible[m])
+    }
+    if (available.length === 0) available = eligible
+    return available[Math.floor(Math.random() * available.length)]
+  }
+  function applyWorkspaceClockColorPreset(mode) {
+    if (!root.workspaceClockConfigLoaded) {
+      root.workspaceClockColorError = strings.t("panel.clock_colors_not_ready")
+      return
+    }
+    var config = ({})
+    try {
+      var raw = String(workspaceClockConfigFile.text() || "").trim()
+      if (raw) config = JSON.parse(raw)
+      if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("invalid clock settings")
+    } catch (error) {
+      root.workspaceClockColorError = strings.t("panel.clock_colors_error")
+      return
+    }
+
+    config.emptyWorkspaceClockColorMode = mode === "generate" ? "generated" : "default"
+    if (mode === "generate") {
+      var theme = root.workspaceClockThemeColors
+      var old = config.emptyWorkspaceClockColors || ({})
+      var candidates = root.uniqueClockColors([theme.lightForeground, theme.brightForeground, theme.foreground, theme.accent])
+      var themePalette = root.uniqueClockColors([theme.accent, theme.muted, theme.background,
+        theme.darkBackground, theme.foreground, theme.lightForeground, theme.brightForeground])
+      var nextPalette = null
+      for (var attempt = 0; attempt < 8; attempt++) {
+        var hourText = root.randomContrastingClockColor(candidates, theme.darkBackground, [], old.hourText || "")
+        var minuteText = root.randomContrastingClockColor(candidates, theme.darkBackground,
+          [hourText], old.minuteText || "")
+        var dateText = root.randomContrastingClockColor(candidates, theme.darkBackground,
+          [hourText, minuteText], old.dateText || "")
+        var sharedAccent = root.randomThemeClockColor(themePalette, [], old.hourGlow || old.minuteGlow
+          || old.dateGlow || old.dateOutline || "")
+        nextPalette = {
+          hourText: hourText, hourGlow: sharedAccent,
+          minuteText: minuteText, minuteGlow: sharedAccent,
+          dateText: dateText, dateOutline: sharedAccent, dateGlow: sharedAccent
+        }
+        if (JSON.stringify(nextPalette) !== JSON.stringify(old)) break
+      }
+      // Random retries are unlikely to collide, but guarantee a visible change
+      // when the theme provides at least one alternate color.
+      if (JSON.stringify(nextPalette) === JSON.stringify(old) && themePalette.length > 1) {
+        var alternateAccent = themePalette.filter(function(color) {
+          return color !== old.hourGlow && color !== old.minuteGlow
+            && color !== old.dateGlow && color !== old.dateOutline
+        })
+        if (alternateAccent.length === 0)
+          alternateAccent = themePalette.filter(function(color) { return color !== old.hourGlow })
+        if (alternateAccent.length > 0) {
+          var color = alternateAccent[Math.floor(Math.random() * alternateAccent.length)]
+          nextPalette.hourGlow = color
+          nextPalette.minuteGlow = color
+          nextPalette.dateOutline = color
+          nextPalette.dateGlow = color
+        }
+      }
+      config.emptyWorkspaceClockColors = nextPalette
+    } else {
+      config.emptyWorkspaceClockColors = ({})
+    }
+    root.workspaceClockColorMode = config.emptyWorkspaceClockColorMode
+    root.workspaceClockSettings = config
+    workspaceClockColorError = ""
+    workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
+  }
+  function setWorkspaceClockOnlyOnEmpty(value) {
+    if (!root.workspaceClockConfigLoaded) return
+    var config = {}
+    for (var key in root.workspaceClockSettings) config[key] = root.workspaceClockSettings[key]
+    config.onlyOnEmptyWorkspace = value === true
+    root.workspaceClockSettings = config
+    workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
+  }
+  function setWorkspaceClockPosition(axis, percentage) {
+    if (!root.workspaceClockConfigLoaded) return
+    var config = {}
+    for (var key in root.workspaceClockSettings) config[key] = root.workspaceClockSettings[key]
+    var numericValue = Number(percentage)
+    if (axis === "x") {
+      config.xRatio = Math.max(0, Math.min(100, numericValue)) / 100
+      config.xOffset = 0
+    } else if (axis === "y") {
+      config.yRatio = Math.max(0, Math.min(100, numericValue)) / 100
+      config.xOffset = 0
+    } else if (axis === "size") {
+      var fontScale = Number(config.fontScale !== undefined ? config.fontScale : 1)
+      if (isNaN(fontScale) || fontScale <= 0) fontScale = 1
+      var textPixels = Math.max(32, Math.min(root.workspaceClockMaxTextPixels, numericValue))
+      config.fontSizeScale = textPixels / (152 * fontScale)
+    }
+    root.workspaceClockSettings = config
+    workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
+  }
+  function centerWorkspaceClock() {
+    if (!root.workspaceClockConfigLoaded) return
+    var config = {}
+    for (var key in root.workspaceClockSettings) config[key] = root.workspaceClockSettings[key]
+    config.xRatio = 0.5
+    config.yRatio = 0.5
+    config.xOffset = 0
+    root.workspaceClockSettings = config
+    workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
   }
   function toggleBarGrayTest() {
     if (root.barGrayTestActive) {
@@ -330,6 +580,38 @@ BarWidget {
       root.nativeConfigDirty = false
       root.saveError = false
       Quickshell.execDetached(["omarchy-shell", "shell", "reloadConfig"])
+    }
+  }
+  FileView {
+    id: themeColorsFile
+    path: root.themeColorsPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.applyWorkspaceClockThemeColors(text())
+  }
+  FileView {
+    id: workspaceClockConfigFile
+    path: root.workspaceClockConfigPath
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      root.workspaceClockConfigLoaded = true
+      try {
+        var parsed = JSON.parse(String(text() || "{}"))
+        root.workspaceClockSettings = parsed
+        root.workspaceClockColorMode = parsed.emptyWorkspaceClockColorMode === "generated" ? "generated" : "default"
+        root.workspaceClockColorError = ""
+      } catch (error) {
+        root.workspaceClockColorError = strings.t("panel.clock_colors_error")
+      }
+    }
+    onLoadFailed: {
+      root.workspaceClockConfigLoaded = true
+      root.workspaceClockSettings = ({})
+      root.workspaceClockColorMode = "default"
     }
   }
   Process {
@@ -581,6 +863,23 @@ BarWidget {
         }
       }
 
+      RowLayout {
+        width: parent.width
+        Text {
+          Layout.fillWidth: true
+          textFormat: Text.PlainText
+          text: strings.t("panel.bar_playback")
+          color: Commons.Color.popups.text
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.caption
+          font.bold: true
+        }
+        ToggleSwitch {
+          checked: root.barColorDuringPlayback
+          onToggled: { root.barColorDuringPlayback = !root.barColorDuringPlayback; root.settingsDirty = true }
+        }
+      }
+
       Column {
         width: parent.width
         spacing: Style.space(3)
@@ -628,20 +927,245 @@ BarWidget {
         }
       }
 
-      RowLayout {
+      Column {
         width: parent.width
+        spacing: Style.space(3)
         Text {
-          Layout.fillWidth: true
           textFormat: Text.PlainText
-          text: strings.t("panel.bar_playback")
+          text: strings.t("panel.empty_workspace_clock")
           color: Commons.Color.popups.text
           font.family: root.bar ? root.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.caption
           font.bold: true
         }
-        ToggleSwitch {
-          checked: root.barColorDuringPlayback
-          onToggled: { root.barColorDuringPlayback = !root.barColorDuringPlayback; root.settingsDirty = true }
+        Text {
+          textFormat: Text.PlainText
+          text: strings.t("panel.clock_position")
+          color: Commons.Color.popups.text
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.caption
+          font.bold: true
+        }
+        RowLayout {
+          width: parent.width
+          spacing: Style.space(6)
+          Column {
+            Layout.fillWidth: true
+            Layout.minimumWidth: Style.space(70)
+            Layout.preferredWidth: 1
+            spacing: Style.space(1)
+            RowLayout {
+              width: parent.width
+              Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: strings.t("panel.clock_x")
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+              Text {
+                textFormat: Text.PlainText
+                text: root.workspaceClockPositionPercent.x + "%"
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+              }
+            }
+            PanelSlider {
+              bar: root.bar
+              width: parent.width
+              Layout.fillWidth: true
+              height: Style.space(18)
+              knobSize: Style.space(12)
+              minimum: 0
+              maximum: 100
+              step: 1
+              integer: true
+              value: root.workspaceClockPositionPercent.x
+              onMoved: function(value) { root.setWorkspaceClockPosition("x", value) }
+            }
+          }
+          Column {
+            Layout.fillWidth: true
+            Layout.minimumWidth: Style.space(70)
+            Layout.preferredWidth: 1
+            spacing: Style.space(1)
+            RowLayout {
+              width: parent.width
+              Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: strings.t("panel.clock_y")
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+              Text {
+                textFormat: Text.PlainText
+                text: root.workspaceClockPositionPercent.y + "%"
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+              }
+            }
+            PanelSlider {
+              bar: root.bar
+              width: parent.width
+              Layout.fillWidth: true
+              height: Style.space(18)
+              knobSize: Style.space(12)
+              minimum: 0
+              maximum: 100
+              step: 1
+              integer: true
+              value: root.workspaceClockPositionPercent.y
+              onMoved: function(value) { root.setWorkspaceClockPosition("y", value) }
+            }
+          }
+          Button {
+            Layout.alignment: Qt.AlignVCenter
+            text: strings.t("panel.center")
+            bordered: true
+            foreground: Commons.Color.popups.text
+            onClicked: root.centerWorkspaceClock()
+          }
+        }
+        Column {
+          width: parent.width
+          spacing: Style.space(1)
+          RowLayout {
+            width: parent.width
+            Text {
+              Layout.fillWidth: true
+              textFormat: Text.PlainText
+              text: strings.t("panel.clock_size")
+              color: Commons.Color.popups.text
+              font.family: root.bar ? root.bar.fontFamily : Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+            Text {
+              textFormat: Text.PlainText
+              text: root.workspaceClockSizePixels + " px"
+              color: Commons.Color.popups.text
+              font.family: root.bar ? root.bar.fontFamily : Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+          PanelSlider {
+            bar: root.bar
+            width: parent.width
+            height: Style.space(18)
+            knobSize: Style.space(12)
+            minimum: 32
+            maximum: root.workspaceClockMaxTextPixels
+            step: 1
+            integer: true
+            value: root.workspaceClockSizePixels
+            onMoved: function(value) { root.setWorkspaceClockPosition("size", value) }
+          }
+        }
+        RowLayout {
+          width: parent.width
+          spacing: Style.space(4)
+          Text {
+            textFormat: Text.PlainText
+            text: strings.t("panel.color")
+            color: Commons.Color.popups.text
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            elide: Text.ElideRight
+          }
+          Button {
+            text: strings.t("panel.default")
+            selected: root.workspaceClockColorMode === "default"
+            active: selected
+            bordered: true
+            foreground: Commons.Color.popups.text
+            onClicked: root.applyWorkspaceClockColorPreset("default")
+          }
+          Button {
+            text: strings.t("panel.generate")
+            selected: root.workspaceClockColorMode === "generated"
+            active: selected
+            bordered: true
+            foreground: Commons.Color.popups.text
+            onClicked: root.applyWorkspaceClockColorPreset("generate")
+          }
+          Repeater {
+            model: root.workspaceClockColorPreview
+            delegate: RowLayout {
+              required property var modelData
+              Layout.fillWidth: true
+              spacing: Style.space(2)
+              Text {
+                textFormat: Text.PlainText
+                text: modelData.label
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+              Rectangle {
+                width: Style.space(12)
+                height: Style.space(10)
+                color: modelData.text
+                border.width: Style.normalBorderWidth
+                border.color: modelData.outline !== undefined ? modelData.outline : Commons.Color.popups.text
+              }
+              Rectangle {
+                visible: root.workspaceClockColorMode !== "generated"
+                width: Style.space(12)
+                height: Style.space(10)
+                color: modelData.glow || "transparent"
+                border.width: Style.normalBorderWidth
+                border.color: Commons.Color.popups.text
+              }
+            }
+          }
+          Rectangle {
+            visible: root.workspaceClockColorMode === "generated"
+            width: Style.space(12)
+            height: Style.space(10)
+            color: {
+              var colors = root.workspaceClockSettings.emptyWorkspaceClockColors || ({})
+              return colors.hourGlow || colors.minuteGlow || colors.dateGlow
+                || colors.dateOutline || root.workspaceClockThemeColors.accent
+            }
+            border.width: Style.normalBorderWidth
+            border.color: Commons.Color.popups.text
+          }
+        }
+        RowLayout {
+          width: parent.width
+          Text {
+            Layout.fillWidth: true
+            textFormat: Text.PlainText
+            text: strings.t("panel.only_empty_workspace")
+            color: Commons.Color.popups.text
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+          ToggleSwitch {
+            checked: root.workspaceClockSettings.onlyOnEmptyWorkspace === true
+            interactive: root.workspaceClockConfigLoaded
+            onToggled: root.setWorkspaceClockOnlyOnEmpty(!root.workspaceClockSettings.onlyOnEmptyWorkspace)
+          }
+        }
+        Text {
+          visible: root.workspaceClockColorError !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: root.workspaceClockColorError
+          color: Commons.Color.popups.text
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
         }
       }
 

@@ -19,6 +19,7 @@ Item {
 
   implicitWidth: Style.space(34)
   implicitHeight: Style.space(24)
+  opacity: root.selected ? 1 : mouseArea.containsMouse ? 1 : 0.72
 
   Rectangle {
     id: frame
@@ -26,12 +27,24 @@ Item {
     color: "transparent"
     radius: Style.space(2)
     border.width: root.selected ? Style.space(2) : Style.normalBorderWidth
-    border.color: root.selected ? Commons.Color.accent : Commons.Color.popups.text
+    border.color: root.selected ? "#ffffff" : Qt.rgba(
+      Commons.Color.popups.text.r, Commons.Color.popups.text.g,
+      Commons.Color.popups.text.b, 0.3)
+  }
+
+  Rectangle {
+    visible: root.selected
+    z: 2
+    anchors.fill: frame
+    anchors.margins: Style.space(3)
+    color: "transparent"
+    border.width: Style.normalBorderWidth
+    border.color: "#000000"
   }
 
   Canvas {
     id: swatch
-    visible: root.mode !== 0
+    visible: root.mode !== 0 && root.mode !== 15
     anchors.fill: frame
     anchors.margins: Style.space(2)
     onWidthChanged: requestPaint()
@@ -80,6 +93,19 @@ Item {
       fillTriangle(ctx, [[0, 0], [width, 0], [0, height]], root.firstColor, root.firstPattern)
       fillTriangle(ctx, [[width, 0], [width, height], [0, height]], root.secondColor, root.secondPattern)
     }
+  }
+
+  Text {
+    visible: root.mode === 15
+    anchors.fill: frame
+    textFormat: Text.PlainText
+    text: "R/R"
+    color: Commons.Color.popups.text
+    font.family: Style.font.family
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    horizontalAlignment: Text.AlignHCenter
+    verticalAlignment: Text.AlignVCenter
   }
 
   Connections {

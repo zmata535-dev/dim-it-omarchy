@@ -33,7 +33,11 @@ When the bar-color deadline is reached, Dim It temporarily overrides the shared 
 
 The card's **Test** button previews the selected bar color and, when enabled, the selected clock blink mode. It leaves the card open; press it again or close the card to stop the preview.
 
+The **Empty Workspace Clock** controls update `~/.config/zm-desktop-clock/config.json`, which the `zm.workspace-clock` overlay watches. The **X Position** and **Y Position** sliders place the clock by screen percentage in one row; **Center** sets both to 50%. **Size** scales the hour, minute, and date text together in pixels, capped at the smallest screen dimension. **Default** restores its normal theme-based colors. Each **Generate** click creates a new randomized palette from the active theme, choosing contrasting text colors and one shared theme color for both clock glows and the date outline/glow; the small swatches preview the saved colors. **Only on empty workspace** hides the overlay whenever the focused Hyprland workspace has a window. The workspace-clock plugin must be enabled to display the result; its saved palette and visibility option apply when the overlay loads.
+
 The helper is `bar-foreground.py`; it edits only the two `[bar]` foreground values in `~/.config/omarchy/shell.toml`, preserving unrelated configuration. The background transparency is saved and restored along with the temporary foreground override.
+
+Omarchy watches `shell.toml` and `shell.json` and reloads their shared color/style and bar settings when their contents change; it does not expose a reload-complete signal to plugins. Dim It's restore helper compares the current values with the requested theme values and skips writes when they already match. This avoids redundant file reloads, such as when both the bar widget and service request restoration on wake. A write is still required when the temporary foreground or transparent background needs to be restored.
 
 ### Omarchy Idle override
 
@@ -51,6 +55,7 @@ When Omarchy Idle is disabled, Dim It uses its own saved screensaver and lock va
 | Python 3.11+ standard library | `bar-foreground.py` uses `tomllib` to read active theme colors and safely update the user's TOML configuration. | Run the helper with the system `python3`; no third-party Python packages are required. |
 | Quickshell MPRIS and Wayland idle-monitor APIs | Detect media playback and idle/inhibitor state. | Without MPRIS playback information, the playback-only bar-color override cannot activate. Normal inhibitor-respecting idle actions remain available. |
 | `zm.clock` plugin | Optional clock blink; `setBlinkModeWithDuration` applies the selected phase duration to both phases. | Older versions use their one-second `setBlinkMode`; if the plugin is unavailable, only clock blinking is skipped. |
+| `zm.workspace-clock` plugin | Optional Empty Workspace Clock theme-color controls. | If it is not installed and enabled, the controls have no effect; enable the plugin and try again. |
 
 ## Remove
 
