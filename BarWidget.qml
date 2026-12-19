@@ -311,6 +311,14 @@ BarWidget {
     root.workspaceClockSettings = config
     workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
   }
+  function setWorkspaceClockMinutesInFront(value) {
+    if (!root.workspaceClockConfigLoaded) return
+    var config = {}
+    for (var key in root.workspaceClockSettings) config[key] = root.workspaceClockSettings[key]
+    config.minutesInFront = value === true
+    root.workspaceClockSettings = config
+    workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
+  }
   function setWorkspaceClockPosition(axis, percentage) {
     if (!root.workspaceClockConfigLoaded) return
     var config = {}
@@ -1025,39 +1033,80 @@ BarWidget {
             onClicked: root.centerWorkspaceClock()
           }
         }
-        Column {
+        RowLayout {
           width: parent.width
-          spacing: Style.space(1)
+          spacing: Style.space(6)
+          Column {
+            Layout.fillWidth: true
+            Layout.minimumWidth: Style.space(110)
+            spacing: Style.space(1)
+            RowLayout {
+              width: parent.width
+              Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: strings.t("panel.clock_size")
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+              Text {
+                textFormat: Text.PlainText
+                text: root.workspaceClockSizePixels + " px"
+                color: Commons.Color.popups.text
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.caption
+              }
+            }
+            PanelSlider {
+              bar: root.bar
+              width: parent.width
+              height: Style.space(18)
+              knobSize: Style.space(12)
+              minimum: 32
+              maximum: root.workspaceClockMaxTextPixels
+              step: 1
+              integer: true
+              value: root.workspaceClockSizePixels
+              onMoved: function(value) { root.setWorkspaceClockPosition("size", value) }
+            }
+          }
           RowLayout {
-            width: parent.width
+            Layout.alignment: Qt.AlignVCenter
+            spacing: Style.space(2)
             Text {
-              Layout.fillWidth: true
+              Layout.maximumWidth: Style.space(78)
               textFormat: Text.PlainText
-              text: strings.t("panel.clock_size")
+              text: strings.t("panel.minutes_in_front")
               color: Commons.Color.popups.text
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.caption
               font.bold: true
+              wrapMode: Text.WordWrap
             }
-            Text {
-              textFormat: Text.PlainText
-              text: root.workspaceClockSizePixels + " px"
-              color: Commons.Color.popups.text
-              font.family: root.bar ? root.bar.fontFamily : Style.font.family
-              font.pixelSize: Style.font.caption
+            ToggleSwitch {
+              checked: root.workspaceClockSettings.minutesInFront !== false
+              interactive: root.workspaceClockConfigLoaded
+              onToggled: root.setWorkspaceClockMinutesInFront(!(root.workspaceClockSettings.minutesInFront !== false))
             }
           }
-          PanelSlider {
-            bar: root.bar
-            width: parent.width
-            height: Style.space(18)
-            knobSize: Style.space(12)
-            minimum: 32
-            maximum: root.workspaceClockMaxTextPixels
-            step: 1
-            integer: true
-            value: root.workspaceClockSizePixels
-            onMoved: function(value) { root.setWorkspaceClockPosition("size", value) }
+        }
+        RowLayout {
+          width: parent.width
+          Text {
+            Layout.fillWidth: true
+            textFormat: Text.PlainText
+            text: strings.t("panel.only_empty_workspace")
+            color: Commons.Color.popups.text
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+          ToggleSwitch {
+            checked: root.workspaceClockSettings.onlyOnEmptyWorkspace === true
+            interactive: root.workspaceClockConfigLoaded
+            onToggled: root.setWorkspaceClockOnlyOnEmpty(!root.workspaceClockSettings.onlyOnEmptyWorkspace)
           }
         }
         RowLayout {
@@ -1130,23 +1179,6 @@ BarWidget {
             }
             border.width: Style.normalBorderWidth
             border.color: Commons.Color.popups.text
-          }
-        }
-        RowLayout {
-          width: parent.width
-          Text {
-            Layout.fillWidth: true
-            textFormat: Text.PlainText
-            text: strings.t("panel.only_empty_workspace")
-            color: Commons.Color.popups.text
-            font.family: root.bar ? root.bar.fontFamily : Style.font.family
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-          ToggleSwitch {
-            checked: root.workspaceClockSettings.onlyOnEmptyWorkspace === true
-            interactive: root.workspaceClockConfigLoaded
-            onToggled: root.setWorkspaceClockOnlyOnEmpty(!root.workspaceClockSettings.onlyOnEmptyWorkspace)
           }
         }
         Text {
