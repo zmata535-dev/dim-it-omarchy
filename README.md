@@ -7,7 +7,7 @@ Dim It Omarchy is licensed under the [MIT License](LICENSE).
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/zmata535-dev/Omarchy-Dim-It.git --enable
+omarchy plugin add https://github.com/zmata535-dev/dim-it-omarchy.git --enable
 ```
 
 To install without enabling it immediately, omit `--enable`; Omarchy will ask
@@ -17,11 +17,21 @@ account.
 
 The plugin's settings are saved in `~/.config/omarchy/dim-it.json`. Its temporary bar foreground override is applied through the user-owned `~/.config/omarchy/shell.toml`; no stock Omarchy files are changed.
 
+## Update
+
+Update Dim It Omarchy with Omarchy's plugin manager:
+
+```sh
+omarchy plugin update io.github.zmata535-dev.dim-it-omarchy
+```
+
+Review the changes shown by the updater before confirming.
+
 ## Behavior
 
 ### Idle actions and display dimming
 
-Dim It uses Quickshell `IdleMonitor` events for the independent display-dim, bar-color, monitor-off, screensaver, and lock deadlines. It has no QML `Timer` components, ticking countdown, or clock blink. Display dimming saves the current brightness and applies the selected percentage with `omarchy-brightness-display`; activity restores the saved brightness. Monitor-off uses Hyprland DPMS dispatch and is re-enabled on activity. Screensaver and lock are managed by Dim It only while Omarchy Idle is disabled.
+Dim It uses Quickshell `IdleMonitor` events for the independent display-dim, bar-color, monitor-off, screensaver, and lock deadlines. It does not use QML `Timer` components or a ticking countdown. Optional bar-clock blinking is delegated to the separate `zm.clock` plugin described below. Display dimming saves the current brightness and applies the selected percentage with `omarchy-brightness-display`; activity restores the saved brightness. Monitor-off uses Hyprland DPMS dispatch and is re-enabled on activity. Screensaver and lock are managed by Dim It only while Omarchy Idle is disabled.
 
 At the start of each idle cycle, Dim It records the focused Hyprland window and a pointer position inside it. On activity, after re-enabling a monitor if needed, it returns the pointer and keyboard focus to that window when it is still available.
 
@@ -29,11 +39,15 @@ At the start of each idle cycle, Dim It records the focused Hyprland window and 
 
 ### Temporary bar foreground
 
-When the bar-color deadline is reached, Dim It temporarily overrides the shared bar text and active foreground through the user's `shell.toml`, and sets the bar background to fully transparent. Choose **Gray** or **Black**. Gray is calculated from the current theme's bar foreground; Black uses black. An optional clock blink uses the installed `zm.clock` plugin; choose a blink mode and phase duration from 1 to 10 seconds. If `zm.clock` supports `setBlinkModeWithDuration`, Dim It applies the selected duration to both phases; with an older version, it falls back to that plugin's one-second blink mode. If `zm.clock` is unavailable, bar graying continues without clock blinking. On activity, manual restore, disable, or service unload, Dim It reads the currently active theme and restores its `[bar] text` and `[bar] active` colors. The helper avoids restoring a stale foreground from before a theme change.
+When the bar-color deadline is reached, Dim It temporarily overrides the shared bar text and active foreground through the user's `shell.toml`, and sets the bar background to fully transparent. Choose **Gray** or **Black**. Gray is calculated from the current theme's bar foreground; Black uses black. On activity, manual restore, disable, or service unload, Dim It reads the currently active theme and restores its `[bar] text` and `[bar] active` colors, along with the saved bar background. The helper avoids restoring a stale foreground from before a theme change.
 
-The card's **Test** button previews the selected bar color and, when enabled, the selected clock blink mode. It leaves the card open; press it again or close the card to stop the preview.
+#### Bar clock override
 
-The **Empty Workspace Clock** controls update `~/.config/zm-desktop-clock/config.json`, which the `zm.workspace-clock` overlay watches. The **X Position** and **Y Position** sliders place the clock by screen percentage in one row; **Center** sets both to 50%. **Size** scales the hour, minute, and date text together in pixels, capped at the smallest screen dimension. **Default** restores its normal theme-based colors. Each **Generate** click creates a new randomized palette from the active theme, choosing contrasting text colors and one shared theme color for both clock glows and the date outline/glow; the small swatches preview the saved colors. **Only on empty workspace** hides the overlay whenever the focused Hyprland workspace has a window. The workspace-clock plugin must be enabled to display the result; its saved palette and visibility option apply when the overlay loads.
+Dim It's optional **BLINK BAR CLOCK** controls use [`zm.clock` (Omarchy Clock Overrider)](https://github.com/zmata535-dev/omarchy-clock-overrider#blink-modes), a standalone plugin based on Omarchy's built-in clock. It replaces the built-in clock widget; do not enable both widgets at once. Select one of its 15 blink modes and a phase duration from 1 to 10 seconds. When bar graying starts, Dim It calls `setBlinkModeWithDuration` through Omarchy shell IPC to apply that mode and duration. If an older `zm.clock` does not support the duration command, Dim It falls back to its one-second `setBlinkMode` command. When the bar restores on activity, Dim It stops the blink with mode `0`, returning the clock to its normal theme foreground. The **Test** button previews the selected bar color and blink mode without closing the card; press it again or close the card to stop the preview. If `zm.clock` is unavailable, bar color dimming still works without clock blinking.
+
+#### Desktop clock
+
+The **DESKTOP CLOCK** controls configure [`zm.workspace-clock` (Desktop Clock)](https://github.com/zmata535-dev/empty-workspace-clock), a separate Quickshell overlay plugin. It must be installed and enabled for these settings to have a visible effect. Dim It reads and writes `~/.config/zm-desktop-clock/config.json`, which the overlay watches and applies immediately. The **X POSITION** and **Y POSITION** sliders place the clock at percentages of the screen; **Center** sets both to 50%. **Size** scales the hour, minute, and date together in pixels, capped at the smallest screen dimension. **Default** restores the clock's normal theme colors. Each **Generate** click picks contrasting text colors and one shared theme color for all clock glows and the date outline; the preview shows each text color and the shared accent. **Only on empty workspace** hides the overlay while the focused Hyprland workspace contains a window.
 
 The helper is `bar-foreground.py`; it edits only the two `[bar]` foreground values in `~/.config/omarchy/shell.toml`, preserving unrelated configuration. The background transparency is saved and restored along with the temporary foreground override.
 
@@ -54,8 +68,8 @@ When Omarchy Idle is disabled, Dim It uses its own saved screensaver and lock va
 | `omarchy-brightness-display` | Applies and restores display brightness. | Use the display's brightness controls and manually restore the foreground below if necessary. |
 | Python 3.11+ standard library | `bar-foreground.py` uses `tomllib` to read active theme colors and safely update the user's TOML configuration. | Run the helper with the system `python3`; no third-party Python packages are required. |
 | Quickshell MPRIS and Wayland idle-monitor APIs | Detect media playback and idle/inhibitor state. | Without MPRIS playback information, the playback-only bar-color override cannot activate. Normal inhibitor-respecting idle actions remain available. |
-| `zm.clock` plugin | Optional clock blink; `setBlinkModeWithDuration` applies the selected phase duration to both phases. | Older versions use their one-second `setBlinkMode`; if the plugin is unavailable, only clock blinking is skipped. |
-| `zm.workspace-clock` plugin | Optional Empty Workspace Clock theme-color controls. | If it is not installed and enabled, the controls have no effect; enable the plugin and try again. |
+| [`zm.clock` (Omarchy Clock Overrider)](https://github.com/zmata535-dev/omarchy-clock-overrider) | Optional bar clock blink; `setBlinkModeWithDuration` applies the selected duration to both phases. | Older versions use one-second phases; if the plugin is unavailable, bar color dimming continues without clock blinking. |
+| [`zm.workspace-clock` (Desktop Clock)](https://github.com/zmata535-dev/empty-workspace-clock) | Desktop Clock position, size, visibility, and theme-color controls. | If it is not installed and enabled, Dim It can still save the config, but no overlay will display the changes. |
 
 ## Remove
 
