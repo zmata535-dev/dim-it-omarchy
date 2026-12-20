@@ -39,6 +39,7 @@ BarWidget {
   property bool nativeIdleConfigLoaded: false
   property int dimPercentage: 25
   property bool barColorDuringPlayback: false
+  property bool hideBarEnabled: false
   property string foregroundMode: "very-dark"
   property bool blinkClockEnabled: false
   property int blinkClockMode: 7
@@ -303,21 +304,22 @@ BarWidget {
     workspaceClockColorError = ""
     workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
   }
-  function setWorkspaceClockOnlyOnEmpty(value) {
+  function setWorkspaceClockSetting(key, value) {
     if (!root.workspaceClockConfigLoaded) return
     var config = {}
-    for (var key in root.workspaceClockSettings) config[key] = root.workspaceClockSettings[key]
-    config.onlyOnEmptyWorkspace = value === true
+    for (var k in root.workspaceClockSettings) config[k] = root.workspaceClockSettings[k]
+    config[key] = value
     root.workspaceClockSettings = config
     workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
   }
+  function setWorkspaceClockOnlyOnEmpty(value) {
+    setWorkspaceClockSetting("onlyOnEmptyWorkspace", value === true)
+  }
+  function setWorkspaceClock24Hours(value) {
+    setWorkspaceClockSetting("is12Hour", !(value === true))
+  }
   function setWorkspaceClockMinutesInFront(value) {
-    if (!root.workspaceClockConfigLoaded) return
-    var config = {}
-    for (var key in root.workspaceClockSettings) config[key] = root.workspaceClockSettings[key]
-    config.minutesInFront = value === true
-    root.workspaceClockSettings = config
-    workspaceClockConfigFile.setText(JSON.stringify(config, null, 2) + "\n")
+    setWorkspaceClockSetting("minutesInFront", value === true)
   }
   function setWorkspaceClockPosition(axis, percentage) {
     if (!root.workspaceClockConfigLoaded) return
@@ -430,6 +432,7 @@ BarWidget {
     if (typeof parsed.dimPercentage === "number" && parsed.dimPercentage >= 1 && parsed.dimPercentage <= 100) dimPercentage = Math.round(parsed.dimPercentage)
     if (typeof parsed.barColorDuringPlayback === "boolean") barColorDuringPlayback = parsed.barColorDuringPlayback
     else if (typeof parsed.playbackTimerEnabled === "boolean") barColorDuringPlayback = parsed.playbackTimerEnabled
+    if (typeof parsed.hideBarEnabled === "boolean") hideBarEnabled = parsed.hideBarEnabled
     if (typeof parsed.screensaverSeconds === "number" && parsed.screensaverSeconds >= 0) {
       dimItScreensaverSeconds = clampTimeout(parsed.screensaverSeconds, 1800)
     }
@@ -470,6 +473,7 @@ BarWidget {
       blinkClockEnabled: blinkClockEnabled, blinkClockMode: blinkClockMode,
       blinkClockPhaseSeconds: blinkClockPhaseSeconds,
       barColorDuringPlayback: barColorDuringPlayback,
+      hideBarEnabled: hideBarEnabled,
       enabled: enabled }
     var output = JSON.stringify(data, null, 2) + "\n"
     if (configFile && typeof configFile.setText === "function") configFile.setText(output)
@@ -549,6 +553,17 @@ BarWidget {
     }
   }
   function selectLevel(percent) { dimPercentage = percent; settingsDirty = true }
+  function selectHideBar(value) {
+    hideBarEnabled = value === true
+    settingsDirty = true
+    saveConfig()
+    var floatMode = hideBarEnabled ? "on" : "off"
+    var barMode = hideBarEnabled ? "on" : "off"
+    var command = "omarchy-shell zm.clock setFloatMode " + floatMode
+      + (hideBarEnabled ? " && " : "; ")
+      + "omarchy-toggle-bar " + barMode
+    Quickshell.execDetached(["bash", "-lc", command])
+  }
   function saveSettings() { saveConfig(); if (nativeConfigDirty) saveNativeConfig() }
   function restartShell() { Quickshell.execDetached(["omarchy", "restart", "shell"]) }
 
@@ -886,6 +901,19 @@ BarWidget {
           checked: root.barColorDuringPlayback
           onToggled: { root.barColorDuringPlayback = !root.barColorDuringPlayback; root.settingsDirty = true }
         }
+        Text {
+          Layout.fillWidth: true
+          textFormat: Text.PlainText
+          text: strings.t("panel.hide_bar")
+          color: Commons.Color.popups.text
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.caption
+          font.bold: true
+        }
+        ToggleSwitch {
+          checked: root.hideBarEnabled
+          onToggled: root.selectHideBar(!root.hideBarEnabled)
+        }
       }
 
       Column {
@@ -1094,6 +1122,7 @@ BarWidget {
         }
         RowLayout {
           width: parent.width
+          spacing: Style.space(6)
           Text {
             Layout.fillWidth: true
             textFormat: Text.PlainText
@@ -1102,11 +1131,25 @@ BarWidget {
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
+            wrapMode: Text.WordWrap
           }
           ToggleSwitch {
             checked: root.workspaceClockSettings.onlyOnEmptyWorkspace === true
             interactive: root.workspaceClockConfigLoaded
             onToggled: root.setWorkspaceClockOnlyOnEmpty(!root.workspaceClockSettings.onlyOnEmptyWorkspace)
+          }
+          Text {
+            textFormat: Text.PlainText
+            text: strings.t("panel.twenty_four_hours")
+            color: Commons.Color.popups.text
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+          ToggleSwitch {
+            checked: root.workspaceClockSettings.is12Hour === false
+            interactive: root.workspaceClockConfigLoaded
+            onToggled: root.setWorkspaceClock24Hours(!(root.workspaceClockSettings.is12Hour === false))
           }
         }
         RowLayout {
