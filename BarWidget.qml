@@ -565,7 +565,7 @@ BarWidget {
   function applyHideBarState() {
     var floatMode = hideBarEnabled ? "on" : "off"
     var barMode = hideBarEnabled ? "on" : "off"
-    var command = "omarchy-shell zm.clock setFloatMode " + floatMode
+    var command = "omarchy-shell io.github.zmata535-dev.clock setFloatMode " + floatMode
       + (hideBarEnabled ? " && " : "; ")
       + "omarchy-toggle-bar " + barMode
     Quickshell.execDetached(["bash", "-lc", command])

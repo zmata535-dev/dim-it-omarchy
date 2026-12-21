@@ -599,8 +599,8 @@ Item {
     root.clockBlinkCommandMode = mode
     root.clockBlinkDurationFallback = false
     clockBlinkProcess.command = mode > 0
-      ? ["omarchy-shell", "zm.clock", "setBlinkModeWithDuration", String(mode), String(root.blinkClockPhaseSeconds)]
-      : ["omarchy-shell", "zm.clock", "setBlinkMode", "0"]
+      ? ["omarchy-shell", "io.github.zmata535-dev.clock", "setBlinkModeWithDuration", String(mode), String(root.blinkClockPhaseSeconds)]
+      : ["omarchy-shell", "io.github.zmata535-dev.clock", "setBlinkMode", "0"]
     clockBlinkProcess.running = true
   }
 
@@ -623,13 +623,13 @@ Item {
         root.clockBlinkDurationFallback = true
         root.clockBlinkCommandMode = completedMode
         console.warn("Dim-It: clock duration IPC unavailable; using one-second phases")
-        clockBlinkProcess.command = ["omarchy-shell", "zm.clock", "setBlinkMode", String(completedMode)]
+        clockBlinkProcess.command = ["omarchy-shell", "io.github.zmata535-dev.clock", "setBlinkMode", String(completedMode)]
         clockBlinkProcess.running = true
         return
       }
       root.clockBlinkDurationFallback = false
       if (exitCode === 0) root.clockBlinkOwned = completedMode > 0
-      else console.warn("Dim-It: zm.clock blink command failed with exit code " + exitCode)
+      else console.warn("Dim-It: io.github.zmata535-dev.clock blink command failed with exit code " + exitCode)
       if (root.pendingClockBlinkMode >= 0) {
         var nextMode = root.pendingClockBlinkMode
         root.pendingClockBlinkMode = -1
@@ -753,7 +753,7 @@ Item {
 
   Component.onDestruction: {
     if (root.clockBlinkOwned || root.clockBlinkCommandMode > 0 || root.pendingClockBlinkMode > 0)
-      Quickshell.execDetached(["omarchy-shell", "zm.clock", "setBlinkMode", "0"])
+      Quickshell.execDetached(["omarchy-shell", "io.github.zmata535-dev.clock", "setBlinkMode", "0"])
     root.restoreIdleEffects()
   }
 }
