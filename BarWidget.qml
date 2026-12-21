@@ -432,7 +432,10 @@ BarWidget {
     if (typeof parsed.dimPercentage === "number" && parsed.dimPercentage >= 1 && parsed.dimPercentage <= 100) dimPercentage = Math.round(parsed.dimPercentage)
     if (typeof parsed.barColorDuringPlayback === "boolean") barColorDuringPlayback = parsed.barColorDuringPlayback
     else if (typeof parsed.playbackTimerEnabled === "boolean") barColorDuringPlayback = parsed.playbackTimerEnabled
-    if (typeof parsed.hideBarEnabled === "boolean") hideBarEnabled = parsed.hideBarEnabled
+    if (typeof parsed.hideBarEnabled === "boolean") {
+      hideBarEnabled = parsed.hideBarEnabled
+      applyHideBarState()
+    }
     if (typeof parsed.screensaverSeconds === "number" && parsed.screensaverSeconds >= 0) {
       dimItScreensaverSeconds = clampTimeout(parsed.screensaverSeconds, 1800)
     }
@@ -557,6 +560,9 @@ BarWidget {
     hideBarEnabled = value === true
     settingsDirty = true
     saveConfig()
+    applyHideBarState()
+  }
+  function applyHideBarState() {
     var floatMode = hideBarEnabled ? "on" : "off"
     var barMode = hideBarEnabled ? "on" : "off"
     var command = "omarchy-shell zm.clock setFloatMode " + floatMode
