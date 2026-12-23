@@ -123,9 +123,18 @@ BarWidget {
       Math.round(152 * fontScale * sizeScale)))
   }
 
-  function open() { popupOpen = true }
+  function open() {
+    syncBarVisibility()
+    popupOpen = true
+  }
   function close() { popupOpen = false }
-  function toggle() { popupOpen = !popupOpen }
+  function toggle() {
+    if (!popupOpen) syncBarVisibility()
+    popupOpen = !popupOpen
+  }
+  function syncBarVisibility() {
+    if (!barVisibilityProbe.running) barVisibilityProbe.running = true
+  }
   function syncPopupCardState() {
     Quickshell.execDetached([
       "omarchy-shell", "dim-it.service", "setPopupCardOpen",
@@ -366,6 +375,7 @@ BarWidget {
   onAnyPopupCardOpenChanged: syncPopupCardState()
   Component.onCompleted: {
     syncPopupCardState()
+    syncBarVisibility()
     dimItServiceStatusProcess.running = true
   }
   function syncBarForeground() {
@@ -434,7 +444,6 @@ BarWidget {
     else if (typeof parsed.playbackTimerEnabled === "boolean") barColorDuringPlayback = parsed.playbackTimerEnabled
     if (typeof parsed.hideBarEnabled === "boolean") {
       hideBarEnabled = parsed.hideBarEnabled
-      applyHideBarState()
     }
     if (typeof parsed.screensaverSeconds === "number" && parsed.screensaverSeconds >= 0) {
       dimItScreensaverSeconds = clampTimeout(parsed.screensaverSeconds, 1800)
@@ -565,10 +574,9 @@ BarWidget {
   function applyHideBarState() {
     var floatMode = hideBarEnabled ? "on" : "off"
     var barMode = hideBarEnabled ? "on" : "off"
-    var command = "omarchy-shell io.github.zmata535-dev.clock setFloatMode " + floatMode
-      + (hideBarEnabled ? " && " : "; ")
-      + "omarchy-toggle-bar " + barMode
-    Quickshell.execDetached(["bash", "-lc", command])
+    Quickshell.execDetached(["omarchy-shell", "io.github.zmata535-dev.clock", "setFloatMode", floatMode])
+    barVisibilityAction.command = ["omarchy-toggle-bar", barMode]
+    barVisibilityAction.running = true
   }
   function saveSettings() { saveConfig(); if (nativeConfigDirty) saveNativeConfig() }
   function restartShell() { Quickshell.execDetached(["omarchy", "restart", "shell"]) }
@@ -642,6 +650,22 @@ BarWidget {
       root.workspaceClockSettings = ({})
       root.workspaceClockColorMode = "default"
     }
+  }
+  Process {
+    id: barVisibilityProbe
+    command: ["bash", "-c", "if [[ -f $HOME/.local/state/omarchy/toggles/bar-off ]]; then echo hidden; else echo visible; fi"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var state = String(line).trim()
+        if (state === "hidden") root.hideBarEnabled = true
+        else if (state === "visible") root.hideBarEnabled = false
+      }
+    }
+  }
+  Process {
+    id: barVisibilityAction
+    command: []
+    onExited: root.syncBarVisibility()
   }
   Process {
     id: foregroundSync
